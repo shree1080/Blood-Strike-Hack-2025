@@ -8,11 +8,11 @@ CONFIG="${1:-release}"
 swift build -c "$CONFIG" --product Glide
 
 BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
-APP="$ROOT/dist/Glide.app"
-rm -rf "$APP"
+APP="$ROOT/dist/Geleya.app"
+rm -rf "$ROOT/dist/Glide.app" "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-cp "$BIN_DIR/Glide" "$APP/Contents/MacOS/Glide"
+cp "$BIN_DIR/Glide" "$APP/Contents/MacOS/Geleya"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 
 ICON_PNG="$ROOT/dist/AppIcon.png"

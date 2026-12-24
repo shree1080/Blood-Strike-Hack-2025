@@ -13,7 +13,7 @@ struct CapturedScreen: Sendable {
 enum ScreenCapture {
     static func captureMainDisplay(excludingBundleID: String?) async throws -> CapturedScreen {
         guard CGPreflightScreenCaptureAccess() else {
-            throw GlideError.permission("Screen Recording permission is required so Glide can see the screen.")
+            throw GlideError.permission("Screen Recording permission is required so Geleya can see the screen.")
         }
 
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)

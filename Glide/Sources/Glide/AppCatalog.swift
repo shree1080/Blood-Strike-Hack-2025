@@ -5,7 +5,7 @@ enum AppCatalog {
     static func openApp(named name: String) throws -> String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            throw NSError(domain: "Glide", code: 1, userInfo: [NSLocalizedDescriptionKey: "No app name was provided."])
+            throw NSError(domain: "Geleya", code: 1, userInfo: [NSLocalizedDescriptionKey: "No app name was provided."])
         }
 
         if let running = NSWorkspace.shared.runningApplications.first(where: {
@@ -23,7 +23,7 @@ enum AppCatalog {
         }
 
         throw NSError(
-            domain: "Glide",
+            domain: "Geleya",
             code: 2,
             userInfo: [NSLocalizedDescriptionKey: "Could not find an app named \(trimmed)."]
         )

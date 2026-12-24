@@ -31,7 +31,7 @@ final class SpeechController: NSObject {
     func startListening() throws {
         stopListening()
         guard let recognizer, recognizer.isAvailable else {
-            throw NSError(domain: "Glide", code: 3, userInfo: [NSLocalizedDescriptionKey: "Speech recognition is not available."])
+            throw NSError(domain: "Geleya", code: 3, userInfo: [NSLocalizedDescriptionKey: "Speech recognition is not available."])
         }
 
         let request = SFSpeechAudioBufferRecognitionRequest()
