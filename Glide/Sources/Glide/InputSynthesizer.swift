@@ -5,7 +5,7 @@ import GlideCore
 
 @MainActor
 final class InputSynthesizer {
-    var cursorSpeed: Double = 0.55
+    var cursorSpeed: Double = 1.25
     private(set) var isSynthesizing = false
 
     func perform(_ call: FunctionCall, bounds: CGRect) async throws -> String {
@@ -131,7 +131,7 @@ final class InputSynthesizer {
     private func move(to point: CGPoint) async throws {
         let start = currentMouse()
         let distance = hypot(point.x - start.x, point.y - start.y)
-        let steps = max(1, Int(distance / max(8, 28 * cursorSpeed)))
+        let steps = max(1, min(8, Int(distance / max(40, 80 * cursorSpeed))))
         for step in 1...steps {
             let t = CGFloat(step) / CGFloat(steps)
             let next = CGPoint(
@@ -139,7 +139,7 @@ final class InputSynthesizer {
                 y: start.y + (point.y - start.y) * t
             )
             postMouse(.mouseMoved, at: next, button: .left)
-            try await Task.sleep(nanoseconds: 8_000_000)
+            try await Task.sleep(nanoseconds: 2_000_000)
         }
         postMouse(.mouseMoved, at: point, button: .left)
     }
@@ -175,7 +175,7 @@ final class InputSynthesizer {
                 y: start.y + (end.y - start.y) * t
             )
             postMouse(.leftMouseDragged, at: next, button: .left)
-            try await Task.sleep(nanoseconds: 12_000_000)
+            try await Task.sleep(nanoseconds: 4_000_000)
         }
         postMouse(.leftMouseUp, at: end, button: .left)
     }

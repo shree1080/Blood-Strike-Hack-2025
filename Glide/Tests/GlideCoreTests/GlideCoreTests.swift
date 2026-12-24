@@ -85,6 +85,10 @@ import Testing
     #expect(!SafetyPolicy.needsLocalConfirmation(call: call, mode: .guide))
 }
 
+@Test func computerUseRequestsUseLowThinking() {
+    #expect(GeminiClient.generationConfig["thinking_level"] as? String == "low")
+}
+
 @Test func functionResponseUsesPNGScreenshot() throws {
     let image = try makeImage()
     let png = try ScreenshotPNG.encode(image, maxWidth: 64)

@@ -27,7 +27,7 @@ final class AppModel: ObservableObject {
     @Published var hasAPIKey = KeychainStore.loadAPIKey() != nil
     @Published var selectedModel: GlideModel = .hydrogen
     @Published var speakReplies = true
-    @Published var cursorSpeed = 0.55
+    @Published var cursorSpeed = 1.25
     @Published var showSettings = false
     @Published var showOnboarding = KeychainStore.loadAPIKey() == nil
     @Published var lastReply = ""
@@ -36,6 +36,7 @@ final class AppModel: ObservableObject {
     let input = InputSynthesizer()
     let overlay = OverlayController()
     let gemini = GeminiClient()
+    private let screenWatcher = LiveScreenWatcher(excludingBundleID: Bundle.main.bundleIdentifier)
 
     private var sessionTask: Task<Void, Never>?
     private var confirmationContinuation: CheckedContinuation<Bool, Never>?
@@ -140,6 +141,7 @@ final class AppModel: ObservableObject {
         userInterrupted = true
         sessionTask?.cancel()
         sessionTask = nil
+        Task { await screenWatcher.stop() }
         speech.stopListening()
         speech.stopSpeaking()
         resolveConfirmation(false)
@@ -191,7 +193,7 @@ final class AppModel: ObservableObject {
         lastReply = ""
         appendLog("You: \(goal)")
         phase = .thinking
-        status = "Looking at the screen…"
+        status = "Watching the screen…"
         overlay.show()
 
         sessionTask = Task { [weak self] in
@@ -201,8 +203,12 @@ final class AppModel: ObservableObject {
 
     private func runLoop(apiKey: String, goal: String) async {
         input.cursorSpeed = cursorSpeed
+        await screenWatcher.start()
+        defer { Task { await screenWatcher.stop() } }
         do {
-            var capture = try await ScreenCapture.captureMainDisplay(excludingBundleID: Bundle.main.bundleIdentifier)
+            var capture = try await screenWatcher.latestFrame()
+            phase = .thinking
+            status = "Watching the screen…"
             var turn = try await gemini.start(
                 apiKey: apiKey,
                 model: selectedModel.rawValue,
@@ -236,7 +242,8 @@ final class AppModel: ObservableObject {
                     try Task.checkCancellation()
                     if userInterrupted { throw GlideError.stopped }
                     let result = try await execute(call, bounds: capture.quartzBounds)
-                    capture = try await ScreenCapture.captureMainDisplay(excludingBundleID: Bundle.main.bundleIdentifier)
+                    let actedAt = Date()
+                    capture = try await screenWatcher.frame(after: actedAt)
                     results.append(
                         FunctionResultPayload(
                             callID: call.id,
@@ -250,7 +257,7 @@ final class AppModel: ObservableObject {
                 }
 
                 phase = .thinking
-                status = "Checking the updated screen…"
+                status = "Watching the screen…"
                 guard let interactionID else {
                     throw GlideError.invalidResponse("Gemini did not return an interaction id.")
                 }
@@ -342,7 +349,7 @@ final class AppModel: ObservableObject {
             phase = .acting
             let name = call.arguments["app_name"]?.stringValue ?? call.arguments["name"]?.stringValue ?? ""
             let summary = try AppCatalog.openApp(named: name)
-            try await Task.sleep(nanoseconds: 700_000_000)
+            try await Task.sleep(nanoseconds: 180_000_000)
             return summary
         case "list_apps":
             return AppCatalog.listApps()

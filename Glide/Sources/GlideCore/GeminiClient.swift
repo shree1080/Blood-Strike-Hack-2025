@@ -4,6 +4,8 @@ public actor GeminiClient {
     private let session: URLSession
     private let endpoint = URL(string: "https://generativelanguage.googleapis.com/v1beta/interactions")!
 
+    public static let thinkingLevel = "low"
+
     public init(session: URLSession = .shared) {
         self.session = session
     }
@@ -19,6 +21,7 @@ public actor GeminiClient {
             "model": model,
             "system_instruction": Self.systemInstruction(mode: mode),
             "tools": Self.tools(mode: mode),
+            "generation_config": Self.generationConfig,
             "input": [
                 [
                     "type": "text",
@@ -56,9 +59,14 @@ public actor GeminiClient {
             "previous_interaction_id": previousInteractionID,
             "system_instruction": Self.systemInstruction(mode: mode),
             "tools": Self.tools(mode: mode),
+            "generation_config": Self.generationConfig,
             "input": input,
         ]
         return try await post(apiKey: apiKey, body: body)
+    }
+
+    public static var generationConfig: [String: Any] {
+        ["thinking_level": thinkingLevel]
     }
 
     public static func functionResultInput(_ results: [FunctionResultPayload]) -> [[String: Any]] {

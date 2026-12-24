@@ -10,7 +10,7 @@ public enum ScreenshotPNG {
         data.count >= signature.count && data.starts(with: signature)
     }
 
-    public static func encode(_ image: CGImage, maxWidth: CGFloat = 1440) throws -> Data {
+    public static func encode(_ image: CGImage, maxWidth: CGFloat = 1280) throws -> Data {
         let width = CGFloat(image.width)
         let height = CGFloat(image.height)
         let scale = width > maxWidth ? maxWidth / width : 1
