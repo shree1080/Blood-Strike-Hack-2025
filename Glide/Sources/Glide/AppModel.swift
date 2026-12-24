@@ -208,7 +208,7 @@ final class AppModel: ObservableObject {
                 model: selectedModel.rawValue,
                 mode: mode,
                 goal: goal,
-                screenshotJPEG: capture.jpeg
+                screenshotPNG: capture.png
             )
             interactionID = turn.interactionID
 
@@ -242,7 +242,7 @@ final class AppModel: ObservableObject {
                             callID: call.id,
                             name: call.name,
                             summary: result.summary,
-                            screenshotJPEG: capture.jpeg,
+                            screenshotPNG: capture.png,
                             safetyAcknowledged: result.acknowledged,
                             isError: result.isError
                         )

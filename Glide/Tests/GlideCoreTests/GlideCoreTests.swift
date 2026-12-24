@@ -85,10 +85,52 @@ import Testing
     #expect(!SafetyPolicy.needsLocalConfirmation(call: call, mode: .guide))
 }
 
+@Test func functionResponseUsesPNGScreenshot() throws {
+    let image = try makeImage()
+    let png = try ScreenshotPNG.encode(image, maxWidth: 64)
+    #expect(ScreenshotPNG.isPNG(png))
+
+    let payload = FunctionResultPayload(
+        callID: "call_1",
+        name: "click",
+        summary: "Clicked.",
+        screenshotPNG: png
+    )
+    let input = GeminiClient.functionResultInput([payload])
+    let result = try #require(input.first?["result"] as? [[String: Any]])
+    let imagePart = try #require(result.first { ($0["type"] as? String) == "image" })
+    #expect(imagePart["mime_type"] as? String == "image/png")
+
+    let encoded = try #require(imagePart["data"] as? String)
+    let decoded = try #require(Data(base64Encoded: encoded))
+    #expect(ScreenshotPNG.isPNG(decoded))
+    #expect(decoded == png)
+}
+
 @Test func guideModeExcludesPointerActions() {
     let tools = GeminiClient.tools(mode: .guide)
     let computerUse = tools[0]
     let excluded = computerUse["excluded_predefined_functions"] as? [String] ?? []
     #expect(excluded.contains("click"))
     #expect(excluded.contains("type"))
+}
+
+private func makeImage() throws -> CGImage {
+    guard let context = CGContext(
+        data: nil,
+        width: 8,
+        height: 8,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ) else {
+        throw GlideError.permission("Could not create a test image.")
+    }
+    context.setFillColor(CGColor(red: 0.2, green: 0.6, blue: 0.8, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+    guard let image = context.makeImage() else {
+        throw GlideError.permission("Could not render a test image.")
+    }
+    return image
 }

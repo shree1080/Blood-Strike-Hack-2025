@@ -13,7 +13,7 @@ public actor GeminiClient {
         model: String,
         mode: GlideMode,
         goal: String,
-        screenshotJPEG: Data
+        screenshotPNG: Data
     ) async throws -> ModelTurn {
         let body: [String: Any] = [
             "model": model,
@@ -26,8 +26,8 @@ public actor GeminiClient {
                 ],
                 [
                     "type": "image",
-                    "mime_type": "image/jpeg",
-                    "data": screenshotJPEG.base64EncodedString(),
+                    "mime_type": ScreenshotPNG.mimeType,
+                    "data": screenshotPNG.base64EncodedString(),
                 ],
             ],
         ]
@@ -42,7 +42,27 @@ public actor GeminiClient {
         results: [FunctionResultPayload],
         followUp: String? = nil
     ) async throws -> ModelTurn {
-        var input: [[String: Any]] = results.map { result in
+        var input = Self.functionResultInput(results)
+
+        if let followUp, !followUp.isEmpty {
+            input.append([
+                "type": "text",
+                "text": followUp,
+            ])
+        }
+
+        let body: [String: Any] = [
+            "model": model,
+            "previous_interaction_id": previousInteractionID,
+            "system_instruction": Self.systemInstruction(mode: mode),
+            "tools": Self.tools(mode: mode),
+            "input": input,
+        ]
+        return try await post(apiKey: apiKey, body: body)
+    }
+
+    public static func functionResultInput(_ results: [FunctionResultPayload]) -> [[String: Any]] {
+        results.map { result in
             var summaryObject: [String: Any] = [
                 "ok": !result.isError,
                 "detail": result.summary,
@@ -63,8 +83,8 @@ public actor GeminiClient {
                     ],
                     [
                         "type": "image",
-                        "mime_type": "image/jpeg",
-                        "data": result.screenshotJPEG.base64EncodedString(),
+                        "mime_type": ScreenshotPNG.mimeType,
+                        "data": result.screenshotPNG.base64EncodedString(),
                     ],
                 ],
             ]
@@ -73,22 +93,6 @@ public actor GeminiClient {
             }
             return payload
         }
-
-        if let followUp, !followUp.isEmpty {
-            input.append([
-                "type": "text",
-                "text": followUp,
-            ])
-        }
-
-        let body: [String: Any] = [
-            "model": model,
-            "previous_interaction_id": previousInteractionID,
-            "system_instruction": Self.systemInstruction(mode: mode),
-            "tools": Self.tools(mode: mode),
-            "input": input,
-        ]
-        return try await post(apiKey: apiKey, body: body)
     }
 
     private func post(apiKey: String, body: [String: Any]) async throws -> ModelTurn {
