@@ -137,10 +137,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func showSettings() {
-        model.refreshPermissions()
+        model.refreshPermissionsSoon()
         if settingsWindow == nil || settingsWindow?.contentView == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 480, height: 620),
+                contentRect: NSRect(x: 0, y: 0, width: 520, height: 680),
                 styleMask: [.titled, .closable, .resizable],
                 backing: .buffered,
                 defer: false
@@ -152,8 +152,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             window.contentView = NSHostingView(rootView: SettingsView(model: model))
             window.center()
             if let screen = NSScreen.main {
+                let visible = screen.visibleFrame
                 var frame = window.frame
-                frame.origin.y = screen.visibleFrame.midY - 40
+                frame.size.height = min(680, visible.height - 24)
+                frame.origin.x = visible.midX - frame.size.width / 2
+                frame.origin.y = max(visible.minY + 12, visible.maxY - frame.size.height - 12)
                 window.setFrame(frame, display: true)
             }
             settingsWindow = window

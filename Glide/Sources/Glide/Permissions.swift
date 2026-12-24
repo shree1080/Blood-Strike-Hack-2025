@@ -3,12 +3,14 @@ import AVFoundation
 import AppKit
 import CoreGraphics
 import Foundation
+import ScreenCaptureKit
 import Speech
 
 enum PermissionState: String {
     case granted
     case denied
     case notDetermined
+    case restartRequired
 }
 
 struct PermissionSnapshot: Equatable {
@@ -19,16 +21,37 @@ struct PermissionSnapshot: Equatable {
 
     var canSeeScreen: Bool { screenRecording == .granted }
     var canControlMac: Bool { accessibility == .granted }
+    var needsRestart: Bool {
+        screenRecording == .restartRequired || accessibility == .restartRequired
+    }
 }
 
 enum Permissions {
-    static func snapshot() -> PermissionSnapshot {
-        PermissionSnapshot(
-            screenRecording: CGPreflightScreenCaptureAccess() ? .granted : .notDetermined,
-            accessibility: AXIsProcessTrusted() ? .granted : .notDetermined,
+    static func snapshot(
+        screenRecordingRequested: Bool,
+        accessibilityRequested: Bool
+    ) async -> PermissionSnapshot {
+        let screenUsable = await screenRecordingIsUsable(probeCapture: screenRecordingRequested)
+        let accessibilityTrusted = AXIsProcessTrusted()
+        return PermissionSnapshot(
+            screenRecording: screenUsable ? .granted : (screenRecordingRequested ? .restartRequired : .notDetermined),
+            accessibility: accessibilityTrusted ? .granted : (accessibilityRequested ? .restartRequired : .notDetermined),
             microphone: microphoneState(),
             speech: speechState()
         )
+    }
+
+    static func screenRecordingIsUsable(probeCapture: Bool) async -> Bool {
+        if CGPreflightScreenCaptureAccess() {
+            return true
+        }
+        guard probeCapture else { return false }
+        do {
+            _ = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            return true
+        } catch {
+            return false
+        }
     }
 
     static func requestScreenRecording() {
@@ -54,10 +77,26 @@ enum Permissions {
         }
     }
 
+    static func relaunch() {
+        let path = Bundle.main.bundleURL
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: path, configuration: configuration) { _, _ in
+            DispatchQueue.main.async {
+                NSApp.terminate(nil)
+            }
+        }
+    }
+
     static func openPrivacyPane(_ anchor: String) {
-        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")
-        if let url {
-            NSWorkspace.shared.open(url)
+        let candidates = [
+            "x-apple.systempreferences:com.apple.preference.security?\(anchor)",
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(anchor)",
+        ]
+        for candidate in candidates {
+            if let url = URL(string: candidate), NSWorkspace.shared.open(url) {
+                return
+            }
         }
     }
 
