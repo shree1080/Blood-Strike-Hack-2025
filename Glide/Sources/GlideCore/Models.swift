@@ -82,7 +82,7 @@ public struct FunctionResultPayload: Sendable {
     public var callID: String
     public var name: String
     public var summary: String
-    public var screenshotJPEG: Data
+    public var screenshotPNG: Data
     public var safetyAcknowledged: Bool
     public var isError: Bool
 
@@ -90,14 +90,14 @@ public struct FunctionResultPayload: Sendable {
         callID: String,
         name: String,
         summary: String,
-        screenshotJPEG: Data,
+        screenshotPNG: Data,
         safetyAcknowledged: Bool = false,
         isError: Bool = false
     ) {
         self.callID = callID
         self.name = name
         self.summary = summary
-        self.screenshotJPEG = screenshotJPEG
+        self.screenshotPNG = screenshotPNG
         self.safetyAcknowledged = safetyAcknowledged
         self.isError = isError
     }
