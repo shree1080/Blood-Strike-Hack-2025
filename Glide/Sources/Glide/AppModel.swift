@@ -1,0 +1,410 @@
+import AppKit
+import Foundation
+import GlideCore
+
+struct LogEntry: Identifiable, Equatable {
+    let id = UUID()
+    var text: String
+}
+
+struct PendingConfirmation: Equatable {
+    var call: FunctionCall
+    var prompt: String
+}
+
+@MainActor
+final class AppModel: ObservableObject {
+    @Published var draft = ""
+    @Published var mode: GlideMode = .act
+    @Published var phase: SessionPhase = .idle
+    @Published var status = "Ask Glide to guide you or do a task on this Mac."
+    @Published var log: [LogEntry] = []
+    @Published var annotations: [Annotation] = []
+    @Published var ghostCursor: CGPoint?
+    @Published var pendingConfirmation: PendingConfirmation?
+    @Published var permissions = Permissions.snapshot()
+    @Published var apiKeyDraft = ""
+    @Published var hasAPIKey = KeychainStore.loadAPIKey() != nil
+    @Published var selectedModel: GlideModel = .hydrogen
+    @Published var speakReplies = true
+    @Published var cursorSpeed = 0.55
+    @Published var showSettings = false
+    @Published var showOnboarding = KeychainStore.loadAPIKey() == nil
+    @Published var lastReply = ""
+
+    let speech = SpeechController()
+    let input = InputSynthesizer()
+    let overlay = OverlayController()
+    let gemini = GeminiClient()
+
+    private var sessionTask: Task<Void, Never>?
+    private var confirmationContinuation: CheckedContinuation<Bool, Never>?
+    private var interactionID: String?
+    private var activeGoal = ""
+    private var queuedFollowUp: String?
+    private var userInterrupted = false
+    private let maxSteps = 28
+    private var lastSynthesisEnded = Date.distantPast
+
+    init() {
+        speech.onPartial = { [weak self] text in
+            self?.draft = text
+            self?.status = "Listening…"
+        }
+        speech.onFinal = { [weak self] text in
+            self?.draft = text
+            self?.submit(text)
+        }
+        overlay.bind(model: self)
+        refreshPermissions()
+    }
+
+    var isBusy: Bool {
+        switch phase {
+        case .thinking, .acting, .confirming, .listening:
+            return true
+        default:
+            return false
+        }
+    }
+
+    func refreshPermissions() {
+        permissions = Permissions.snapshot()
+    }
+
+    func saveAPIKey() {
+        do {
+            try KeychainStore.saveAPIKey(apiKeyDraft)
+            hasAPIKey = KeychainStore.loadAPIKey() != nil
+            apiKeyDraft = ""
+            status = hasAPIKey ? "API key saved in Keychain." : "API key cleared."
+            if hasAPIKey { showOnboarding = false }
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    func toggleListening() {
+        if speech.isListening {
+            speech.stopListening()
+            phase = .idle
+            status = "Stopped listening."
+            return
+        }
+        Task {
+            refreshPermissions()
+            if permissions.microphone != .granted {
+                _ = await Permissions.requestMicrophone()
+            }
+            if permissions.speech != .granted {
+                _ = await Permissions.requestSpeech()
+            }
+            refreshPermissions()
+            guard permissions.microphone == .granted, permissions.speech == .granted else {
+                status = "Microphone and Speech Recognition permission are required for voice."
+                return
+            }
+            do {
+                phase = .listening
+                status = "Listening…"
+                try speech.startListening()
+            } catch {
+                phase = .failed
+                status = error.localizedDescription
+            }
+        }
+    }
+
+    func submitDraft() {
+        submit(draft)
+    }
+
+    func submit(_ raw: String) {
+        let goal = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !goal.isEmpty else { return }
+        draft = ""
+        speech.stopListening()
+        speech.stopSpeaking()
+
+        if isBusy, phase != .listening {
+            queuedFollowUp = goal
+            status = "Got it. I'll use that next."
+            appendLog("You: \(goal)")
+            return
+        }
+
+        startSession(goal: goal)
+    }
+
+    func stop(reason: String = "Stopped.") {
+        userInterrupted = true
+        sessionTask?.cancel()
+        sessionTask = nil
+        speech.stopListening()
+        speech.stopSpeaking()
+        resolveConfirmation(false)
+        phase = .stopped
+        status = reason
+        ghostCursor = nil
+        appendLog(reason)
+    }
+
+    func resolveConfirmation(_ allowed: Bool) {
+        pendingConfirmation = nil
+        confirmationContinuation?.resume(returning: allowed)
+        confirmationContinuation = nil
+    }
+
+    func noteUserMouseActivity() {
+        guard phase == .acting || phase == .thinking else { return }
+        guard !input.isSynthesizing else { return }
+        guard Date().timeIntervalSince(lastSynthesisEnded) > 0.35 else { return }
+        stop(reason: "Paused because you used the pointer.")
+    }
+
+    private func startSession(goal: String) {
+        refreshPermissions()
+        guard hasAPIKey, let apiKey = KeychainStore.loadAPIKey() else {
+            showOnboarding = true
+            showSettings = true
+            status = "Add a Gemini API key to start."
+            NotificationCenter.default.post(name: .glideShowSettings, object: nil)
+            return
+        }
+        guard permissions.canSeeScreen else {
+            status = "Allow Screen Recording so Glide can see the screen."
+            Permissions.requestScreenRecording()
+            NotificationCenter.default.post(name: .glideShowSettings, object: nil)
+            return
+        }
+        if mode == .act, !permissions.canControlMac {
+            status = "Allow Accessibility so Glide can click and type."
+            Permissions.requestAccessibility()
+            NotificationCenter.default.post(name: .glideShowSettings, object: nil)
+            return
+        }
+
+        userInterrupted = false
+        activeGoal = goal
+        interactionID = nil
+        annotations = []
+        lastReply = ""
+        appendLog("You: \(goal)")
+        phase = .thinking
+        status = "Looking at the screen…"
+        overlay.show()
+
+        sessionTask = Task { [weak self] in
+            await self?.runLoop(apiKey: apiKey, goal: goal)
+        }
+    }
+
+    private func runLoop(apiKey: String, goal: String) async {
+        input.cursorSpeed = cursorSpeed
+        do {
+            var capture = try await ScreenCapture.captureMainDisplay(excludingBundleID: Bundle.main.bundleIdentifier)
+            var turn = try await gemini.start(
+                apiKey: apiKey,
+                model: selectedModel.rawValue,
+                mode: mode,
+                goal: goal,
+                screenshotJPEG: capture.jpeg
+            )
+            interactionID = turn.interactionID
+
+            var steps = 0
+            while !Task.isCancelled && !userInterrupted {
+                if let followUp = queuedFollowUp {
+                    queuedFollowUp = nil
+                    activeGoal = followUp
+                    appendLog("Continuing with: \(followUp)")
+                }
+
+                if turn.isFinished {
+                    finish(with: turn.text.isEmpty ? "Done." : turn.text)
+                    return
+                }
+
+                steps += turn.functionCalls.count
+                if steps > maxSteps {
+                    finish(with: "I stopped after \(maxSteps) steps. Ask me to continue if you want.")
+                    return
+                }
+
+                var results: [FunctionResultPayload] = []
+                for call in turn.functionCalls {
+                    try Task.checkCancellation()
+                    if userInterrupted { throw GlideError.stopped }
+                    let result = try await execute(call, bounds: capture.quartzBounds)
+                    capture = try await ScreenCapture.captureMainDisplay(excludingBundleID: Bundle.main.bundleIdentifier)
+                    results.append(
+                        FunctionResultPayload(
+                            callID: call.id,
+                            name: call.name,
+                            summary: result.summary,
+                            screenshotJPEG: capture.jpeg,
+                            safetyAcknowledged: result.acknowledged,
+                            isError: result.isError
+                        )
+                    )
+                }
+
+                phase = .thinking
+                status = "Checking the updated screen…"
+                guard let interactionID else {
+                    throw GlideError.invalidResponse("Gemini did not return an interaction id.")
+                }
+                let followUp = queuedFollowUp
+                queuedFollowUp = nil
+                turn = try await gemini.continueTurn(
+                    apiKey: apiKey,
+                    model: selectedModel.rawValue,
+                    mode: mode,
+                    previousInteractionID: interactionID,
+                    results: results,
+                    followUp: followUp.map { "The user now says: \($0)" }
+                )
+                self.interactionID = turn.interactionID.isEmpty ? interactionID : turn.interactionID
+            }
+            if userInterrupted || Task.isCancelled {
+                phase = .stopped
+            }
+        } catch is CancellationError {
+            phase = .stopped
+        } catch GlideError.stopped {
+            phase = .stopped
+        } catch {
+            phase = .failed
+            status = error.localizedDescription
+            appendLog(error.localizedDescription)
+            if speakReplies { speech.speak(error.localizedDescription) }
+        }
+    }
+
+    private struct ExecutionResult {
+        var summary: String
+        var acknowledged: Bool
+        var isError: Bool
+    }
+
+    private func execute(_ call: FunctionCall, bounds: CGRect) async throws -> ExecutionResult {
+        if call.safety?.isBlocked == true {
+            let message = call.safety?.explanation ?? "Gemini blocked this action."
+            status = message
+            appendLog(message)
+            return ExecutionResult(summary: message, acknowledged: false, isError: true)
+        }
+
+        let needsConfirm = call.safety?.requiresConfirmation == true
+            || SafetyPolicy.needsLocalConfirmation(call: call, mode: mode)
+        var acknowledged = false
+        if needsConfirm {
+            let allowed = await askConfirmation(call)
+            if !allowed {
+                throw GlideError.confirmationDenied
+            }
+            acknowledged = true
+        }
+
+        if !call.intent.isEmpty {
+            status = call.intent
+            appendLog(call.intent)
+        }
+
+        if let x = call.arguments["x"]?.intValue, let y = call.arguments["y"]?.intValue {
+            ghostCursor = cocoaPoint(normalizedX: x, normalizedY: y, quartzBounds: bounds)
+        }
+
+        do {
+            let summary = try await perform(call, bounds: bounds)
+            appendLog(summary)
+            return ExecutionResult(summary: summary, acknowledged: acknowledged, isError: false)
+        } catch {
+            let summary = error.localizedDescription
+            appendLog(summary)
+            return ExecutionResult(summary: summary, acknowledged: acknowledged, isError: true)
+        }
+    }
+
+    private func perform(_ call: FunctionCall, bounds: CGRect) async throws -> String {
+        switch call.name {
+        case "annotate":
+            let annotation = Annotation(
+                normalizedX: call.arguments["x"]?.intValue ?? 500,
+                normalizedY: call.arguments["y"]?.intValue ?? 500,
+                label: call.arguments["label"]?.stringValue ?? call.intent,
+                style: call.arguments["style"]?.stringValue ?? "circle"
+            )
+            annotations.append(annotation)
+            overlay.show()
+            return "Annotated the screen: \(annotation.label)"
+        case "open_app":
+            phase = .acting
+            let name = call.arguments["app_name"]?.stringValue ?? call.arguments["name"]?.stringValue ?? ""
+            let summary = try AppCatalog.openApp(named: name)
+            try await Task.sleep(nanoseconds: 700_000_000)
+            return summary
+        case "list_apps":
+            return AppCatalog.listApps()
+        case "take_screenshot":
+            return "Captured the current screen."
+        default:
+            if mode == .guide {
+                if let x = call.arguments["x"]?.intValue, let y = call.arguments["y"]?.intValue {
+                    annotations.append(
+                        Annotation(
+                            normalizedX: x,
+                            normalizedY: y,
+                            label: call.intent.isEmpty ? "Try here" : call.intent,
+                            style: "circle"
+                        )
+                    )
+                    overlay.show()
+                }
+                return "Guide mode left this action for you: \(call.name)."
+            }
+            phase = .acting
+            let summary = try await input.perform(call, bounds: bounds)
+            lastSynthesisEnded = Date()
+            return summary
+        }
+    }
+
+    private func askConfirmation(_ call: FunctionCall) async -> Bool {
+        phase = .confirming
+        let prompt = SafetyPolicy.confirmationPrompt(for: call)
+        status = "Waiting for your confirmation."
+        pendingConfirmation = PendingConfirmation(call: call, prompt: prompt)
+        if speakReplies {
+            speech.speak("Please confirm. \(prompt)")
+        }
+        return await withCheckedContinuation { continuation in
+            confirmationContinuation = continuation
+        }
+    }
+
+    private func finish(with text: String) {
+        phase = .finished
+        lastReply = text
+        status = text
+        ghostCursor = nil
+        appendLog(text)
+        if speakReplies {
+            speech.speak(text)
+        }
+    }
+
+    private func appendLog(_ text: String) {
+        log.append(LogEntry(text: text))
+        if log.count > 80 {
+            log.removeFirst(log.count - 80)
+        }
+    }
+
+    func cocoaPoint(normalizedX: Int, normalizedY: Int, quartzBounds: CGRect) -> CGPoint {
+        let quartz = CoordinateMap.point(normalizedX: normalizedX, normalizedY: normalizedY, in: quartzBounds)
+        guard let screen = NSScreen.main else { return quartz }
+        let cocoaY = screen.frame.maxY - (quartz.y - quartzBounds.origin.y) - screen.frame.minY
+        return CGPoint(x: screen.frame.minX + (quartz.x - quartzBounds.origin.x), y: cocoaY)
+    }
+}
