@@ -178,24 +178,30 @@ struct SettingsView: View {
 
             Section("Permissions") {
                 permissionRow("Screen Recording", state: model.permissions.screenRecording) {
-                    Permissions.requestScreenRecording()
+                    model.allowScreenRecording()
                 }
                 permissionRow("Accessibility", state: model.permissions.accessibility) {
-                    Permissions.requestAccessibility()
+                    model.allowAccessibility()
                 }
                 permissionRow("Microphone", state: model.permissions.microphone) {
                     Task {
                         _ = await Permissions.requestMicrophone()
-                        model.refreshPermissions()
+                        await model.refreshPermissionsNow()
                     }
                 }
                 permissionRow("Speech Recognition", state: model.permissions.speech) {
                     Task {
                         _ = await Permissions.requestSpeech()
-                        model.refreshPermissions()
+                        await model.refreshPermissionsNow()
                     }
                 }
-                Button("Refresh permission status") { model.refreshPermissions() }
+                Text("Geleya rechecks permissions when you come back from System Settings. If a switch is already on and the row is not Allowed, quit and reopen Geleya. After installing a new Geleya, remove any older Geleya entry, allow the new one, then quit and reopen.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if model.permissions.needsRestart {
+                    Button("Quit and reopen Geleya") { model.relaunchGeleya() }
+                }
+                Button("Refresh permission status") { model.refreshPermissionsSoon() }
             }
 
             Section("Shortcuts") {
@@ -205,17 +211,37 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(minWidth: 460, minHeight: 560)
-        .onAppear { model.refreshPermissions() }
+        .frame(minWidth: 500, minHeight: 640)
+        .onAppear { model.refreshPermissionsSoon() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.refreshPermissionsSoon()
+        }
+        .task {
+            while !Task.isCancelled {
+                await model.refreshPermissionsNow()
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+            }
+        }
     }
 
     private func permissionRow(_ title: String, state: PermissionState, action: @escaping () -> Void) -> some View {
         HStack {
             Text(title)
             Spacer()
-            Text(state == .granted ? "Allowed" : "Needed")
+            Text(permissionLabel(title: title, state: state))
                 .foregroundStyle(state == .granted ? .green : .orange)
             Button("Open") { action() }
+        }
+    }
+
+    private func permissionLabel(title: String, state: PermissionState) -> String {
+        switch state {
+        case .granted:
+            return "Allowed"
+        case .restartRequired:
+            return "Quit and reopen"
+        case .denied, .notDetermined:
+            return title == "Screen Recording" ? "Allow, then quit and reopen" : "Needed"
         }
     }
 }

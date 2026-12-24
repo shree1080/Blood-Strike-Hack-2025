@@ -22,7 +22,12 @@ final class AppModel: ObservableObject {
     @Published var annotations: [Annotation] = []
     @Published var ghostCursor: CGPoint?
     @Published var pendingConfirmation: PendingConfirmation?
-    @Published var permissions = Permissions.snapshot()
+    @Published var permissions = PermissionSnapshot(
+        screenRecording: .notDetermined,
+        accessibility: .notDetermined,
+        microphone: .notDetermined,
+        speech: .notDetermined
+    )
     @Published var apiKeyDraft = ""
     @Published var hasAPIKey = KeychainStore.loadAPIKey() != nil
     @Published var selectedModel: GlideModel = .hydrogen
@@ -39,6 +44,10 @@ final class AppModel: ObservableObject {
     private let screenWatcher = LiveScreenWatcher(excludingBundleID: Bundle.main.bundleIdentifier)
 
     private var sessionTask: Task<Void, Never>?
+    private var permissionRefreshTask: Task<Void, Never>?
+    private var screenRecordingRequested = false
+    private var accessibilityRequested = false
+    private var permissionObserver: NSObjectProtocol?
     private var confirmationContinuation: CheckedContinuation<Bool, Never>?
     private var interactionID: String?
     private var activeGoal = ""
@@ -57,7 +66,16 @@ final class AppModel: ObservableObject {
             self?.submit(text)
         }
         overlay.bind(model: self)
-        refreshPermissions()
+        permissionObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.refreshPermissionsSoon()
+            }
+        }
+        refreshPermissionsSoon()
     }
 
     var isBusy: Bool {
@@ -70,7 +88,57 @@ final class AppModel: ObservableObject {
     }
 
     func refreshPermissions() {
-        permissions = Permissions.snapshot()
+        refreshPermissionsSoon()
+    }
+
+    func refreshPermissionsSoon() {
+        permissionRefreshTask?.cancel()
+        permissionRefreshTask = Task { [weak self] in
+            guard let self else { return }
+            for delay in [0, 400_000_000, 1_200_000_000] as [UInt64] {
+                if delay > 0 {
+                    try? await Task.sleep(nanoseconds: delay)
+                }
+                if Task.isCancelled { return }
+                await self.refreshPermissionsNow()
+                if self.permissions.screenRecording == .granted,
+                   self.permissions.accessibility == .granted,
+                   self.permissions.microphone == .granted,
+                   self.permissions.speech == .granted {
+                    return
+                }
+            }
+        }
+    }
+
+    func refreshPermissionsNow() async {
+        let snapshot = await Permissions.snapshot(
+            screenRecordingRequested: screenRecordingRequested,
+            accessibilityRequested: accessibilityRequested
+        )
+        if snapshot.screenRecording == .granted {
+            screenRecordingRequested = false
+        }
+        if snapshot.accessibility == .granted {
+            accessibilityRequested = false
+        }
+        permissions = snapshot
+    }
+
+    func allowScreenRecording() {
+        screenRecordingRequested = true
+        Permissions.requestScreenRecording()
+        refreshPermissionsSoon()
+    }
+
+    func allowAccessibility() {
+        accessibilityRequested = true
+        Permissions.requestAccessibility()
+        refreshPermissionsSoon()
+    }
+
+    func relaunchGeleya() {
+        Permissions.relaunch()
     }
 
     func saveAPIKey() {
@@ -93,14 +161,14 @@ final class AppModel: ObservableObject {
             return
         }
         Task {
-            refreshPermissions()
+            await refreshPermissionsNow()
             if permissions.microphone != .granted {
                 _ = await Permissions.requestMicrophone()
             }
             if permissions.speech != .granted {
                 _ = await Permissions.requestSpeech()
             }
-            refreshPermissions()
+            await refreshPermissionsNow()
             guard permissions.microphone == .granted, permissions.speech == .granted else {
                 status = "Microphone and Speech Recognition permission are required for voice."
                 return
@@ -165,7 +233,13 @@ final class AppModel: ObservableObject {
     }
 
     private func startSession(goal: String) {
-        refreshPermissions()
+        Task { [weak self] in
+            await self?.startSessionAfterPermissionCheck(goal: goal)
+        }
+    }
+
+    private func startSessionAfterPermissionCheck(goal: String) async {
+        await refreshPermissionsNow()
         guard hasAPIKey, let apiKey = KeychainStore.loadAPIKey() else {
             showOnboarding = true
             showSettings = true
@@ -174,14 +248,18 @@ final class AppModel: ObservableObject {
             return
         }
         guard permissions.canSeeScreen else {
-            status = "Allow Screen Recording so Geleya can see the screen."
-            Permissions.requestScreenRecording()
+            status = permissions.screenRecording == .restartRequired
+                ? "Quit and reopen Geleya so Screen Recording can take effect."
+                : "Allow Screen Recording so Geleya can see the screen."
+            allowScreenRecording()
             NotificationCenter.default.post(name: .glideShowSettings, object: nil)
             return
         }
         if mode == .act, !permissions.canControlMac {
-            status = "Allow Accessibility so Geleya can click and type."
-            Permissions.requestAccessibility()
+            status = permissions.accessibility == .restartRequired
+                ? "Quit and reopen Geleya so Accessibility can take effect."
+                : "Allow Accessibility so Geleya can click and type."
+            allowAccessibility()
             NotificationCenter.default.post(name: .glideShowSettings, object: nil)
             return
         }
