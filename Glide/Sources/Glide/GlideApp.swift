@@ -59,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 backing: .buffered,
                 defer: false
             )
-            panel.title = "Glide"
+            panel.title = "Geleya"
             panel.titleVisibility = .hidden
             panel.titlebarAppearsTransparent = true
             panel.isFloatingPanel = true
@@ -103,13 +103,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func installStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.title = "Glide"
+        item.button?.title = "Geleya"
         let menu = NSMenu()
-        menu.addItem(withTitle: "Show Glide", action: #selector(showHUDAction), keyEquivalent: "")
+        menu.addItem(withTitle: "Show Geleya", action: #selector(showHUDAction), keyEquivalent: "")
         menu.addItem(withTitle: "Stop", action: #selector(stopAction), keyEquivalent: "")
         menu.addItem(withTitle: "Settings…", action: #selector(showSettingsAction), keyEquivalent: ",")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Glide", action: #selector(quitAction), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit Geleya", action: #selector(quitAction), keyEquivalent: "q")
         menu.autoenablesItems = false
         item.menu = menu
         statusItem = item
@@ -122,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "Welcome to Glide"
+        window.title = "Welcome to Geleya"
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.contentView = NSHostingView(rootView: OnboardingView(model: model))
@@ -145,7 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 backing: .buffered,
                 defer: false
             )
-            window.title = "Glide Settings"
+            window.title = "Geleya Settings"
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.level = .floating

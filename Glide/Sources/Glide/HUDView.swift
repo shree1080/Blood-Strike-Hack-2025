@@ -34,7 +34,7 @@ struct HUDView: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Glide")
+                Text("Geleya")
                     .font(.system(size: 20, weight: .semibold))
                 Text("Gemini on your Mac")
                     .font(.system(size: 12))
@@ -68,7 +68,7 @@ struct HUDView: View {
 
     private var composer: some View {
         HStack(spacing: 8) {
-            TextField(model.mode == .guide ? "Ask where something is…" : "Tell Glide what to do…", text: $model.draft)
+            TextField(model.mode == .guide ? "Ask where something is…" : "Tell Geleya what to do…", text: $model.draft)
                 .textFieldStyle(.plain)
                 .onSubmit { model.submitDraft() }
             Button {
@@ -77,7 +77,7 @@ struct HUDView: View {
                 Image(systemName: model.phase == .listening ? "mic.fill" : "mic")
             }
             .buttonStyle(.borderless)
-            .help("Talk to Glide")
+            .help("Talk to Geleya")
             Button("Go") { model.submitDraft() }
                 .keyboardShortcut(.defaultAction)
             Button("Stop") { model.stop() }
@@ -199,7 +199,7 @@ struct SettingsView: View {
             }
 
             Section("Shortcuts") {
-                Text("Control-Space shows Glide. Press Escape twice to stop. Moving the pointer while Glide is acting also stops it.")
+                Text("Control-Space shows Geleya. Press Escape twice to stop. Moving the pointer while Geleya is acting also stops it.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -225,11 +225,11 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Welcome to Glide")
+            Text("Welcome to Geleya")
                 .font(.system(size: 24, weight: .semibold))
-            Text("Glide is a Mac assistant like ChatGPT Skydive. Type or say what you want. In Guide mode it points at the screen. In Act mode it can click, type, and open apps.")
+            Text("Geleya is a Mac assistant like ChatGPT Skydive. Type or say what you want. In Guide mode it points at the screen. In Act mode it can click, type, and open apps.")
                 .foregroundStyle(.secondary)
-            Text("While a task runs, Glide sends screenshots to the Gemini API using your key. It asks before consequential actions, and you can stop it at any time.")
+            Text("While a task runs, Geleya sends screenshots to the Gemini API using your key. It asks before consequential actions, and you can stop it at any time.")
                 .foregroundStyle(.secondary)
             SecureField("Gemini API key", text: $model.apiKeyDraft)
                 .textFieldStyle(.roundedBorder)

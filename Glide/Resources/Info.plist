@@ -4,8 +4,10 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>Geleya</string>
 	<key>CFBundleExecutable</key>
-	<string>Glide</string>
+	<string>Geleya</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
@@ -13,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Glide</string>
+	<string>Geleya</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -25,10 +27,10 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Glide uses the microphone so you can tell it what to do.</string>
+	<string>Geleya uses the microphone so you can tell it what to do.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Glide turns your speech into a request for Gemini.</string>
+	<string>Geleya turns your speech into a request for Gemini.</string>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>Glide needs to see the screen so Gemini can guide you or carry out a task.</string>
+	<string>Geleya needs to see the screen so Gemini can guide you or carry out a task.</string>
 </dict>
 </plist>

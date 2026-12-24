@@ -46,6 +46,6 @@ public enum SafetyPolicy {
         if !call.intent.isEmpty {
             return call.intent
         }
-        return "Glide wants to run \(call.name). Allow this action?"
+        return "Geleya wants to run \(call.name). Allow this action?"
     }
 }

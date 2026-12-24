@@ -190,7 +190,7 @@ public actor GeminiClient {
         }
 
         return """
-        You are Glide, a desktop assistant that can see the user's Mac screen and help them operate apps.
+        You are Geleya, a desktop assistant that can see the user's Mac screen and help them operate apps.
         The screenshot is the main display. The menu bar is at the top. Coordinates are integers from 0 to 999.
         Prefer open_app when an application needs to be launched.
         Use annotate whenever pointing at something on screen would help, including while you work.

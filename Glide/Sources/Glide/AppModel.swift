@@ -17,7 +17,7 @@ final class AppModel: ObservableObject {
     @Published var draft = ""
     @Published var mode: GlideMode = .act
     @Published var phase: SessionPhase = .idle
-    @Published var status = "Ask Glide to guide you or do a task on this Mac."
+    @Published var status = "Ask Geleya to guide you or do a task on this Mac."
     @Published var log: [LogEntry] = []
     @Published var annotations: [Annotation] = []
     @Published var ghostCursor: CGPoint?
@@ -172,13 +172,13 @@ final class AppModel: ObservableObject {
             return
         }
         guard permissions.canSeeScreen else {
-            status = "Allow Screen Recording so Glide can see the screen."
+            status = "Allow Screen Recording so Geleya can see the screen."
             Permissions.requestScreenRecording()
             NotificationCenter.default.post(name: .glideShowSettings, object: nil)
             return
         }
         if mode == .act, !permissions.canControlMac {
-            status = "Allow Accessibility so Glide can click and type."
+            status = "Allow Accessibility so Geleya can click and type."
             Permissions.requestAccessibility()
             NotificationCenter.default.post(name: .glideShowSettings, object: nil)
             return
