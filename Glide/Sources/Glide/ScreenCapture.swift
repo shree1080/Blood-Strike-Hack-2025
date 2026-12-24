@@ -8,6 +8,7 @@ struct CapturedScreen: Sendable {
     var png: Data
     var quartzBounds: CGRect
     var pixelSize: CGSize
+    var capturedAt: Date
 }
 
 enum ScreenCapture {
@@ -41,7 +42,8 @@ enum ScreenCapture {
         return CapturedScreen(
             png: png,
             quartzBounds: bounds,
-            pixelSize: CGSize(width: image.width, height: image.height)
+            pixelSize: CGSize(width: image.width, height: image.height),
+            capturedAt: Date()
         )
     }
 }
